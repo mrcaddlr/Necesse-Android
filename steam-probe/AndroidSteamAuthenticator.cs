@@ -57,15 +57,21 @@ internal sealed class AndroidSteamAuthenticator(Activity activity) : IAuthentica
             };
             input.SetSingleLine(true);
 
-            var dialog = new AlertDialog.Builder(activity)
-                .SetTitle(title)
-                .SetMessage(message)
-                .SetView(input)
-                .SetPositiveButton("Continue", (_, _) =>
-                    completion.TrySetResult(input.Text?.Trim() ?? string.Empty))
-                .SetNegativeButton("Cancel", (_, _) =>
-                    completion.TrySetResult(string.Empty))
-                .Create();
+            var builder = new AlertDialog.Builder(activity);
+            builder.SetTitle(title);
+            builder.SetMessage(message);
+            builder.SetView(input);
+            builder.SetPositiveButton("Continue", (_, _) =>
+                completion.TrySetResult(input.Text?.Trim() ?? string.Empty));
+            builder.SetNegativeButton("Cancel", (_, _) =>
+                completion.TrySetResult(string.Empty));
+
+            var dialog = builder.Create();
+            if (dialog is null)
+            {
+                completion.TrySetResult(string.Empty);
+                return;
+            }
 
             dialog.SetCanceledOnTouchOutside(false);
             dialog.Show();
