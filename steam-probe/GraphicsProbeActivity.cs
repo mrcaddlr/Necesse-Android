@@ -52,8 +52,9 @@ public sealed class GraphicsProbeActivity : Activity, GLSurfaceView.IRenderer
         SetContentView(layout);
     }
 
-    public void OnSurfaceCreated(IGL10 gl, EGLConfig config)
+    public void OnSurfaceCreated(IGL10? gl, Javax.Microedition.Khronos.Egl.EGLConfig? config)
     {
+        if (gl is null) return;
         var vendor = gl.GlGetString(IGL10.GlVendor) ?? "Unknown";
         var renderer = gl.GlGetString(IGL10.GlRenderer) ?? "Unknown";
         var version = gl.GlGetString(IGL10.GlVersion) ?? "Unknown";
@@ -74,8 +75,9 @@ public sealed class GraphicsProbeActivity : Activity, GLSurfaceView.IRenderer
         gl.GlViewport(0, 0, width, height);
     }
 
-    public void OnDrawFrame(IGL10 gl)
+    public void OnDrawFrame(IGL10? gl)
     {
+        if (gl is null) return;
         gl.GlClearColor(0.10f, 0.12f, 0.16f, 1.0f);
         gl.GlClear(IGL10.GlColorBufferBit);
     }
