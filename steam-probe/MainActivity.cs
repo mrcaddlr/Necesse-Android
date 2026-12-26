@@ -17,6 +17,9 @@ public sealed class MainActivity : Activity
     private WebView? _qrView;
     private Button? _signInButton;
     private Button? _signOutButton;
+    private Button? _downloadButton;
+    private Button? _cancelDownloadButton;
+    private TextView? _downloadStatus;
 
     private SteamClient? _client;
     private SteamUser? _steamUser;
@@ -29,6 +32,7 @@ public sealed class MainActivity : Activity
     private bool _ownsNecesse;
     private bool _isConnecting;
     private bool _isDestroyed;
+    private CancellationTokenSource? _downloadCancellation;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -106,6 +110,30 @@ public sealed class MainActivity : Activity
         };
         _signOutButton.Click += (_, _) => DisconnectFromSteam();
         layout.AddView(_signOutButton);
+
+        _downloadButton = new Button(this)
+        {
+            Text = "Download Necesse for Android",
+            Enabled = false
+        };
+        _downloadButton.Click += async (_, _) => await DownloadNecesseAsync();
+        layout.AddView(_downloadButton);
+
+        _cancelDownloadButton = new Button(this)
+        {
+            Text = "Cancel download",
+            Enabled = false
+        };
+        _cancelDownloadButton.Click += (_, _) => _downloadCancellation?.Cancel();
+        layout.AddView(_cancelDownloadButton);
+
+        _downloadStatus = new TextView(this)
+        {
+            Text = "The game download becomes available after Steam confirms ownership.",
+            TextSize = 13
+        };
+        _downloadStatus.SetPadding(0, Dp(8), 0, Dp(8));
+        layout.AddView(_downloadStatus);
 
         var footnote = new TextView(this)
         {
@@ -266,13 +294,110 @@ public sealed class MainActivity : Activity
             var message = _ownsNecesse
                 ? "Steam sign-in complete. Necesse ownership was confirmed by Steam."
                 : "Steam sign-in complete, but Steam did not issue a Necesse ownership ticket (" + ownership.Result + ").";
-            SetStatusFromWorker(message);
+            RunOnUiThread(() =>
+            {
+                SetStatus(message);
+                if (_downloadButton is not null)
+                    _downloadButton.Enabled = _ownsNecesse;
+                if (_downloadStatus is not null)
+                    _downloadStatus.Text = _ownsNecesse
+                        ? "Steam confirmed ownership. The Linux game files can now be downloaded directly to this device."
+                        : "This Steam account does not currently have a downloadable Necesse license.";
+            });
         }
         catch (Exception exception)
         {
             _ownsNecesse = false;
             SetStatusFromWorker("Signed in, but the Necesse ownership check failed (" + exception.GetType().Name + ").");
         }
+    }
+
+
+    private async Task DownloadNecesseAsync()
+    {
+        if (!_isAuthenticated || !_ownsNecesse || _client is null || _downloadCancellation is not null)
+            return;
+
+        var cancellation = new CancellationTokenSource();
+        _downloadCancellation = cancellation;
+        if (_downloadButton is not null) _downloadButton.Enabled = false;
+        if (_cancelDownloadButton is not null) _cancelDownloadButton.Enabled = true;
+        if (_signOutButton is not null) _signOutButton.Enabled = false;
+
+        var destination = Path.Combine(FilesDir!.AbsolutePath, "necesse-steam-linux");
+        var progress = new Progress<DepotDownloadProgress>(value =>
+        {
+            if (_isDestroyed || _downloadStatus is null) return;
+            var percent = value.TotalBytes <= 0
+                ? 0
+                : (int)Math.Clamp(value.CompletedBytes * 100d / value.TotalBytes, 0, 100);
+            _downloadStatus.Text = percent + "% · " +
+                FormatBytes(value.CompletedBytes) + " / " + FormatBytes(value.TotalBytes) +
+                "\n" + value.CurrentFile;
+        });
+
+        try
+        {
+            SetStatus("Downloading the verified Linux depot from Steam…");
+            if (_downloadStatus is not null)
+                _downloadStatus.Text = "Preparing Steam content download…";
+
+            var result = await SteamDepotDownloader.DownloadNecesseLinuxDepotAsync(
+                _client,
+                destination,
+                progress,
+                message => RunOnUiThread(() =>
+                {
+                    if (!_isDestroyed && _downloadStatus is not null)
+                        _downloadStatus.Text = message;
+                }),
+                cancellation.Token
+            );
+
+            SetStatus("Steam download completed and file hashes were checked.");
+            if (_downloadStatus is not null)
+            {
+                _downloadStatus.Text =
+                    "Downloaded " + result.FileCount + " files · " + FormatBytes(result.TotalBytes) +
+                    "\nBuild " + result.BuildId + " · manifest " + result.ManifestId +
+                    "\nSaved locally: " + result.InstallDirectory;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus("Download cancelled. The incomplete file was discarded.");
+            if (_downloadStatus is not null)
+                _downloadStatus.Text = "You can start the download again when ready.";
+        }
+        catch (Exception exception)
+        {
+            SetStatus("Necesse download failed (" + exception.GetType().Name + ").");
+            if (_downloadStatus is not null)
+                _downloadStatus.Text = exception.Message;
+        }
+        finally
+        {
+            cancellation.Dispose();
+            _downloadCancellation = null;
+            if (!_isDestroyed)
+            {
+                if (_downloadButton is not null)
+                    _downloadButton.Enabled = _ownsNecesse;
+                if (_cancelDownloadButton is not null)
+                    _cancelDownloadButton.Enabled = false;
+                if (_signOutButton is not null)
+                    _signOutButton.Enabled = _isAuthenticated;
+            }
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes >= 1_073_741_824L)
+            return (bytes / 1_073_741_824d).ToString("0.0") + " GB";
+        if (bytes >= 1_048_576L)
+            return (bytes / 1_048_576d).ToString("0") + " MB";
+        return (bytes / 1_024d).ToString("0") + " KB";
     }
 
     private Task OnLoggedOffAsync(SteamUser.LoggedOffCallback callback)
@@ -304,6 +429,8 @@ public sealed class MainActivity : Activity
                 _signInButton.Enabled = true;
             if (_signOutButton is not null)
                 _signOutButton.Enabled = false;
+            if (_downloadButton is not null)
+                _downloadButton.Enabled = false;
         });
         return Task.CompletedTask;
     }
@@ -419,6 +546,7 @@ public sealed class MainActivity : Activity
     protected override void OnDestroy()
     {
         _isDestroyed = true;
+        _downloadCancellation?.Cancel();
         DisconnectFromSteam();
         _qrView?.Destroy();
         _qrView = null;
