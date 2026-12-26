@@ -165,6 +165,10 @@ public sealed class MainActivity : Activity
 
             _client.Connect();
         }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
         catch (Exception exception)
         {
             DisconnectFromSteam();
@@ -188,6 +192,7 @@ public sealed class MainActivity : Activity
             _authSession = session;
             session.ChallengeURLChanged = () =>
             {
+                if (_isDestroyed) return;
                 var refreshedUrl = session.ChallengeURL;
                 RunOnUiThread(() => ShowQr(refreshedUrl));
             };
@@ -195,7 +200,8 @@ public sealed class MainActivity : Activity
             ShowQrFromWorker(session.ChallengeURL);
             SetStatusFromWorker("Scan this code with Steam Mobile and approve the sign-in.");
 
-            var result = await session.PollingWaitForResultAsync();
+            var authCancellation = _callbackCancellation?.Token ?? CancellationToken.None;
+            var result = await session.PollingWaitForResultAsync().WaitAsync(authCancellation);
             _pendingAccountName = result.AccountName;
             _refreshToken = result.RefreshToken;
 
@@ -277,6 +283,7 @@ public sealed class MainActivity : Activity
 
     private Task OnDisconnectedAsync(SteamClient.DisconnectedCallback callback)
     {
+        if (_isDestroyed) return Task.CompletedTask;
         _isAuthenticated = false;
         _ownsNecesse = false;
         _isConnecting = false;
@@ -349,6 +356,7 @@ public sealed class MainActivity : Activity
 
     private void SetStatusFromWorker(string message)
     {
+        if (_isDestroyed) return;
         RunOnUiThread(() => SetStatus(message));
     }
 
