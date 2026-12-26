@@ -127,7 +127,7 @@ int necesse_jvm_run(
 
     char java_home_option[PATH_MAX + 32];
     char class_path_option[PATH_MAX + 32];
-    char library_path_option[PATH_MAX * 2];
+    char library_path_option[PATH_MAX * 8 + 32];
     char user_home_option[PATH_MAX + 32];
     char temp_option[PATH_MAX + 32];
     char boot_library_option[PATH_MAX + 32];
