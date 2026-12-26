@@ -165,10 +165,6 @@ public sealed class MainActivity : Activity
 
             _client.Connect();
         }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
         catch (Exception exception)
         {
             DisconnectFromSteam();
@@ -212,6 +208,10 @@ public sealed class MainActivity : Activity
                 AccessToken = result.RefreshToken,
                 ShouldRememberPassword = false
             });
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception exception)
         {
