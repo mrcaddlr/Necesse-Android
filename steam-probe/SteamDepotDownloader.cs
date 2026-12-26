@@ -153,8 +153,6 @@ public static class SteamDepotDownloader
                 FormatBytes(requiredBytes) + " including working space."
             );
 
-        using var semaphore = new SemaphoreSlim(3, 3);
-        var progressLock = new object();
 
         foreach (var file in manifest.Files)
         {
@@ -202,37 +200,25 @@ public static class SteamDepotDownloader
                         var capacity = checked((int)chunk.UncompressedLength);
                         var buffer = new byte[capacity];
 
-                        await semaphore.WaitAsync(cancellationToken);
-                        try
-                        {
-                            var written = await cdn.DownloadDepotChunkAsync(
-                                LinuxDepotId,
-                                chunk,
-                                selectedServer,
-                                buffer,
-                                depotKeyResult.DepotKey,
-                                cdnAuthToken: selectedAuthToken
-                            ).WaitAsync(cancellationToken);
+                        var written = await cdn.DownloadDepotChunkAsync(
+                            LinuxDepotId,
+                            chunk,
+                            selectedServer,
+                            buffer,
+                            depotKeyResult.DepotKey,
+                            cdnAuthToken: selectedAuthToken
+                        ).WaitAsync(cancellationToken);
 
-                            output.Seek(checked((long)chunk.Offset), SeekOrigin.Begin);
-                            await output.WriteAsync(buffer.AsMemory(0, written), cancellationToken);
-
-                            lock (progressLock)
-                            {
-                                completedBytes += written;
-                                progress?.Report(new DepotDownloadProgress(
-                                    completedBytes,
-                                    totalBytes,
-                                    completedFiles,
-                                    totalFiles,
-                                    relative
-                                ));
-                            }
-                        }
-                        finally
-                        {
-                            semaphore.Release();
-                        }
+                        output.Seek(checked((long)chunk.Offset), SeekOrigin.Begin);
+                        await output.WriteAsync(buffer.AsMemory(0, written), cancellationToken);
+                        completedBytes += written;
+                        progress?.Report(new DepotDownloadProgress(
+                            completedBytes,
+                            totalBytes,
+                            completedFiles,
+                            totalFiles,
+                            relative
+                        ));
                     }
 
                     await output.FlushAsync(cancellationToken);
