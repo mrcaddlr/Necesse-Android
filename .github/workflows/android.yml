@@ -80,7 +80,22 @@ jobs:
         run: dotnet workload install android --skip-manifest-update
 
       - name: Build SteamKit Android probe
-        run: dotnet build steam-probe/SteamProbe.csproj --configuration Debug
+        shell: bash
+        run: |
+          set +e
+          dotnet build steam-probe/SteamProbe.csproj --configuration Debug --verbosity normal 2>&1 | tee "$RUNNER_TEMP/steam-probe-build.log"
+          result=${PIPESTATUS[0]}
+          echo "SteamKit Android build exit code: $result" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+      - name: Upload SteamKit build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: steamkit-build-log
+          path: ${{ runner.temp }}/steam-probe-build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload SteamKit Android probe APK
         uses: actions/upload-artifact@v4
