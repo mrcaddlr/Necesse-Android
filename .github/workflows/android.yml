@@ -31,7 +31,31 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018 cmake;3.22.1
+
+      - name: Build native JVM bridge for Android ABIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
+          test -f "$NDK_DIR/build/cmake/android.toolchain.cmake"
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            BUILD_DIR="$RUNNER_TEMP/necesse-native-$ABI"
+            cmake -S steam-probe/native -B "$BUILD_DIR" \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$ABI" \
+              -DANDROID_PLATFORM=android-23 \
+              -DCMAKE_BUILD_TYPE=Release
+            cmake --build "$BUILD_DIR" --config Release --parallel 2
+            mkdir -p "steam-probe/native-libs/$ABI"
+            cp "$BUILD_DIR/libnecessejvm.so" "steam-probe/native-libs/$ABI/libnecessejvm.so"
+          done
+
+      - name: Package Java 17 smoke-test JAR
+        run: |
+          mkdir -p "$RUNNER_TEMP/necesse-jvm-smoke-classes" steam-probe/assets
+          javac --release 17 -d "$RUNNER_TEMP/necesse-jvm-smoke-classes" steam-probe/jvm-smoke/HelloWorld.java
+          jar --create --file steam-probe/assets/jvm-smoke.jar -C "$RUNNER_TEMP/necesse-jvm-smoke-classes" .
 
       - name: Run package inspector tests
         run: gradle --no-daemon :app:testDebugUnitTest
