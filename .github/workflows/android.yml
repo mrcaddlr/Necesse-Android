@@ -33,13 +33,35 @@ jobs:
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
 
-      - name: Build debug APK
+      - name: Run package inspector tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Build Android app
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Upload debug APK
+      - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
           name: necesse-android-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install .NET for Android workload
+        run: dotnet workload install android --skip-manifest-update
+
+      - name: Build SteamKit Android probe
+        run: dotnet build steam-probe/SteamProbe.csproj --configuration Debug
+
+      - name: Upload SteamKit Android probe APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: steamkit-android-probe
+          path: steam-probe/bin/Debug/net10.0-android/*.apk
           if-no-files-found: error
           retention-days: 30
