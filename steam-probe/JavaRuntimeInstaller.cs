@@ -278,7 +278,7 @@ public static class JavaRuntimeInstaller
         }
     }
 
-    private static string GetDeviceRuntimeArchitecture()
+    public static string GetDeviceRuntimeArchitecture()
     {
         var abi = Build.SupportedAbis?.FirstOrDefault()
             ?? throw new PlatformNotSupportedException("Android did not report a supported ABI.");
@@ -291,6 +291,51 @@ public static class JavaRuntimeInstaller
             "x86_64" => "x86_64",
             _ => throw new PlatformNotSupportedException("Unsupported Android ABI: " + abi)
         };
+    }
+
+    public static string? GetInstalledRuntimeHome(string appFilesDirectory)
+    {
+        try
+        {
+            var runtimeRoot = Path.Combine(appFilesDirectory, "runtimes", "jre17");
+            var markerPath = Path.Combine(runtimeRoot, "necesse-runtime.json");
+            if (!File.Exists(markerPath))
+                return null;
+
+            using var marker = JsonDocument.Parse(File.ReadAllText(markerPath));
+            var relativeHome = marker.RootElement.GetProperty("runtimeHome").GetString();
+            if (string.IsNullOrWhiteSpace(relativeHome) ||
+                Path.IsPathRooted(relativeHome) ||
+                relativeHome.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Any(segment => segment is ".." or "."))
+                return null;
+
+            var home = Path.GetFullPath(Path.Combine(runtimeRoot, relativeHome));
+            var prefix = runtimeRoot.EndsWith(Path.DirectorySeparatorChar)
+                ? runtimeRoot
+                : runtimeRoot + Path.DirectorySeparatorChar;
+            if (!home.StartsWith(prefix, StringComparison.Ordinal))
+                return null;
+
+            return FindJvmPath(home, GetDeviceRuntimeArchitecture()) is null ? null : home;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string? FindJvmPath(string runtimeHome, string deviceArch)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(runtimeHome, "lib", deviceArch, "server", "libjvm.so"),
+            Path.Combine(runtimeHome, "lib", deviceArch, "client", "libjvm.so"),
+            Path.Combine(runtimeHome, "lib", "server", "libjvm.so"),
+            Path.Combine(runtimeHome, "lib", "client", "libjvm.so")
+        };
+
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     private static string? FindJava17Runtime(string root, string deviceArch)
@@ -308,15 +353,7 @@ public static class JavaRuntimeInstaller
             var home = Path.GetDirectoryName(releaseFile);
             if (home is null) continue;
 
-            var candidates = new[]
-            {
-                Path.Combine(home, "lib", deviceArch, "server", "libjvm.so"),
-                Path.Combine(home, "lib", deviceArch, "client", "libjvm.so"),
-                Path.Combine(home, "lib", "server", "libjvm.so"),
-                Path.Combine(home, "lib", "client", "libjvm.so")
-            };
-
-            if (candidates.Any(File.Exists))
+            if (FindJvmPath(home, deviceArch) is not null)
                 return home;
         }
 
