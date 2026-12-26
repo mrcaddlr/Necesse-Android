@@ -119,6 +119,7 @@ public sealed class MainActivity : Activity
             InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword
         };
         _passwordInput.SetSingleLine(true);
+        _passwordInput.SaveEnabled = false;
         _passwordInput.ImportantForAutofill = ImportantForAutofill.No;
         layout.AddView(_passwordInput);
 
@@ -627,6 +628,8 @@ public sealed class MainActivity : Activity
         }
 
         _pendingAccountName = null;
+        _pendingUsername = null;
+        _pendingPassword = null;
         _authSession = null;
         _isAuthenticated = false;
         _ownsNecesse = false;
