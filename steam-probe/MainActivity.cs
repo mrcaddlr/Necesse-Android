@@ -22,6 +22,8 @@ public sealed class MainActivity : Activity
     private Button? _signOutButton;
     private Button? _downloadButton;
     private Button? _graphicsButton;
+    private Button? _runtimeButton;
+    private TextView? _runtimeStatus;
     private Button? _cancelDownloadButton;
     private TextView? _downloadStatus;
 
@@ -153,6 +155,21 @@ public sealed class MainActivity : Activity
         };
         _graphicsButton.Click += (_, _) => StartActivity(typeof(GraphicsProbeActivity));
         layout.AddView(_graphicsButton);
+
+        _runtimeButton = new Button(this)
+        {
+            Text = "Install Java 17 runtime"
+        };
+        _runtimeButton.Click += async (_, _) => await InstallJavaRuntimeAsync();
+        layout.AddView(_runtimeButton);
+
+        _runtimeStatus = new TextView(this)
+        {
+            Text = "Java 17 is required by Necesse. This installs the runtime only, not the game launcher.",
+            TextSize = 13
+        };
+        _runtimeStatus.SetPadding(0, Dp(8), 0, Dp(8));
+        layout.AddView(_runtimeStatus);
 
         _cancelDownloadButton = new Button(this)
         {
@@ -414,6 +431,71 @@ public sealed class MainActivity : Activity
         }
     }
 
+
+
+    private async Task InstallJavaRuntimeAsync()
+    {
+        if (_downloadCancellation is not null)
+            return;
+
+        var cancellation = new CancellationTokenSource();
+        _downloadCancellation = cancellation;
+        if (_runtimeButton is not null) _runtimeButton.Enabled = false;
+        if (_cancelDownloadButton is not null) _cancelDownloadButton.Enabled = true;
+
+        var progress = new Progress<long>(received =>
+        {
+            if (!_isDestroyed && _runtimeStatus is not null)
+                _runtimeStatus.Text = "Downloaded " + FormatBytes(received) + " of the Java runtime package…";
+        });
+
+        try
+        {
+            SetStatus("Installing the Android Java 17 runtime…");
+            var result = await JavaRuntimeInstaller.InstallAsync(
+                FilesDir!.AbsolutePath,
+                message => RunOnUiThread(() =>
+                {
+                    if (!_isDestroyed && _runtimeStatus is not null)
+                        _runtimeStatus.Text = message;
+                }),
+                progress,
+                cancellation.Token
+            );
+
+            SetStatus("Java 17 runtime installed and verified.");
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text =
+                    "Java 17 ready for " + result.Architecture + ".\n" +
+                    "Runtime: " + result.RuntimeHome + "\n" +
+                    "SHA-256: " + result.SourceDigest + "\n" +
+                    "The native JVM launcher and LWJGL bridge are still being integrated.";
+        }
+        catch (System.OperationCanceledException)
+        {
+            SetStatus("Java runtime installation cancelled.");
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text = "The incomplete runtime package was removed.";
+        }
+        catch (Exception exception)
+        {
+            SetStatus("Java runtime installation failed (" + exception.GetType().Name + ").");
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text = "The runtime package could not be verified or installed. Please retry later.";
+        }
+        finally
+        {
+            cancellation.Dispose();
+            _downloadCancellation = null;
+            if (!_isDestroyed)
+            {
+                if (_runtimeButton is not null)
+                    _runtimeButton.Enabled = true;
+                if (_cancelDownloadButton is not null)
+                    _cancelDownloadButton.Enabled = false;
+            }
+        }
+    }
 
     private async Task DownloadNecesseAsync()
     {
