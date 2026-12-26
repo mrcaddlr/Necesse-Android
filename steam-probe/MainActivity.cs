@@ -407,6 +407,7 @@ public sealed class MainActivity : Activity
     private Task OnDisconnectedAsync(SteamClient.DisconnectedCallback callback)
     {
         if (_isDestroyed) return Task.CompletedTask;
+        _downloadCancellation?.Cancel();
         _isAuthenticated = false;
         _ownsNecesse = false;
         _isConnecting = false;
@@ -515,10 +516,10 @@ public sealed class MainActivity : Activity
             // Network teardown is best-effort.
         }
 
-        _refreshToken = null;
         _pendingAccountName = null;
         _authSession = null;
         _isAuthenticated = false;
+        _ownsNecesse = false;
         _isConnecting = false;
         _client = null;
         _steamUser = null;
@@ -537,6 +538,8 @@ public sealed class MainActivity : Activity
                 _signInButton.Enabled = true;
             if (_signOutButton is not null)
                 _signOutButton.Enabled = false;
+            if (_downloadButton is not null)
+                _downloadButton.Enabled = false;
         }
     }
 
