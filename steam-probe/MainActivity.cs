@@ -119,6 +119,7 @@ public sealed class MainActivity : Activity
             InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword
         };
         _passwordInput.SetSingleLine(true);
+        _passwordInput.ImportantForAutofill = ImportantForAutofill.No;
         layout.AddView(_passwordInput);
 
         _credentialsButton = new Button(this) { Text = "Sign in with Steam account" };
@@ -139,7 +140,7 @@ public sealed class MainActivity : Activity
 
         _downloadButton = new Button(this)
         {
-            Text = "Download Necesse for Android",
+            Text = "Download Necesse game files",
             Enabled = false
         };
         _downloadButton.Click += async (_, _) => await DownloadNecesseAsync();
@@ -207,6 +208,11 @@ public sealed class MainActivity : Activity
             : "Connecting to Steam for secure account sign-in…");
         if (_signInButton is not null) _signInButton.Enabled = false;
         if (_credentialsButton is not null) _credentialsButton.Enabled = false;
+        if (_signOutButton is not null)
+        {
+            _signOutButton.Text = "Cancel sign-in";
+            _signOutButton.Enabled = true;
+        }
         HideQr();
 
         try
@@ -374,7 +380,10 @@ public sealed class MainActivity : Activity
             if (_credentialsButton is not null)
                 _credentialsButton.Enabled = false;
             if (_signOutButton is not null)
+            {
+                _signOutButton.Text = "Sign out";
                 _signOutButton.Enabled = true;
+            }
         });
 
         try
@@ -457,7 +466,7 @@ public sealed class MainActivity : Activity
         }
         catch (System.OperationCanceledException)
         {
-            SetStatus("Download cancelled. The incomplete file was discarded.");
+            SetStatus("Download cancelled. Verified chunks are saved for the next attempt.");
             if (_downloadStatus is not null)
                 _downloadStatus.Text = "You can start the download again when ready.";
         }
@@ -524,7 +533,10 @@ public sealed class MainActivity : Activity
             if (_passwordInput is not null)
                 _passwordInput.Text = string.Empty;
             if (_signOutButton is not null)
+            {
+                _signOutButton.Text = "Sign out";
                 _signOutButton.Enabled = false;
+            }
             if (_downloadButton is not null)
                 _downloadButton.Enabled = false;
         });
