@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Text;
+using Android.Views;
 using Android.Widget;
 using SteamKit2.Authentication;
 
