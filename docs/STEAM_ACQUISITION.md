@@ -6,13 +6,14 @@ Necesse-Android is a client-only app. There is no project backend, credential re
 
 The intended flow is:
 
-1. The user connects to Steam using the QR approval flow.
-2. Steam Mobile approves the session. The app never requests the account password or Steam Guard codes.
-3. The local SteamKit client checks the Necesse entitlement.
-4. Steam product metadata supplies the current public Linux depot manifest.
-5. The client requests the depot key and downloads directly from Steam's content delivery network.
-6. SteamKit processes and validates downloaded chunks. The app verifies each completed file's SHA-1 hash.
-7. The files remain in app-private storage for package inspection and future Android runtime integration.
+1. The user signs in with Steam QR approval or enters their Steam account name and password locally.
+2. SteamKit encrypts a supplied password using the RSA public key returned by Steam and sends the authentication request directly to Steam.
+3. Steam Guard email or authenticator codes are entered into local Android prompts when required. Steam Mobile device confirmation is supported.
+4. The local SteamKit client checks the Necesse entitlement.
+5. Steam product metadata supplies the current public Linux depot manifest.
+6. The client requests the depot key and downloads directly from Steam's content delivery network.
+7. SteamKit processes and validates downloaded chunks. The app verifies each completed file's SHA-1 hash.
+8. The files remain in app-private storage for package inspection and future Android runtime integration.
 
 No project server is involved.
 
@@ -22,9 +23,10 @@ The .NET Android prototype uses [SteamKit](https://github.com/SteamRE/SteamKit) 
 
 ### Authentication
 
-- Uses SteamKit's QR authentication session.
-- Steam Mobile handles approval and Steam Guard.
-- The app does not request or store a password.
+- Supports Steam QR approval and local username/password sign-in.
+- SteamKit encrypts passwords using the Steam-provided RSA public key before sending the credentials request.
+- Steam Guard authenticator and email verification prompts are handled locally through `IAuthenticator`.
+- The password is cleared from the input field after the request and is not persisted.
 - The refresh token is passed directly to SteamKit's login call and is not persisted.
 - Sign-out disconnects the Steam client and clears local references.
 
@@ -54,8 +56,10 @@ The full Linux depot includes desktop runtime and native files that cannot simpl
 
 ## Credential and session rules
 
-- No password entry field.
-- No Steam Guard code entry field.
+- Credentials are entered only in the local app, never in chat or a project web form.
+- SteamKit performs the Steam authentication protocol and RSA password encryption.
+- Passwords are never persisted or logged.
+- Steam Guard codes are entered only into local prompts and are never logged.
 - Authentication traffic goes directly from the device to Steam.
 - Do not persist refresh tokens or depot keys.
 - Never log authentication payloads, refresh tokens, depot keys, or CDN authorization headers.
@@ -65,13 +69,14 @@ The full Linux depot includes desktop runtime and native files that cannot simpl
 
 ## Current status
 
-The QR sign-in and depot downloader are implemented in the .NET Android prototype. The Kotlin package inspector remains separate. The new implementation still needs a clean CI build and physical-device verification. It is not yet a complete Android port.
+The QR sign-in, local credential sign-in, Steam Guard prompts, ownership check, Linux depot downloader, and OpenGL ES capability probe are implemented in the .NET Android prototype. The Kotlin package inspector remains separate. The latest changes still need a clean CI build and physical-device verification. It is not yet a complete Android port.
 
 ## References
 
 - [SteamKit repository and license](https://github.com/SteamRE/SteamKit)
 - [SteamKit QR authentication sample](https://github.com/SteamRE/SteamKit/tree/master/Samples/001_AuthenticationWithQrCode)
+- [SteamKit credentials authentication implementation](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/Authentication/SteamAuthentication.cs)
+- [SteamKit authenticator interface](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/Authentication/IAuthenticator.cs)
 - [SteamKit CDN client](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/CDN/Client.cs)
 - [SteamKit SteamContent handler](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/Handlers/SteamContent/SteamContent.cs)
-- [SteamRE DepotDownloader](https://github.com/SteamRE/DepotDownloader)
 - [SteamDB Linux depot](https://steamdb.info/depot/1169045/)
