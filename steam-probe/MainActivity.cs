@@ -1,131 +1,404 @@
 using Android.App;
 using Android.OS;
 using Android.Views;
+using Android.Webkit;
 using Android.Widget;
+using QRCoder;
 using SteamKit2;
+using SteamKit2.Authentication;
 
 namespace Necesse.SteamProbe;
 
-[Activity(Label = "Necesse Steam Probe", MainLauncher = true, Exported = true)]
+[Activity(Label = "Necesse Android · Steam", MainLauncher = true, Exported = true)]
 public sealed class MainActivity : Activity
 {
     private TextView? _status;
-    private Button? _connectButton;
-    private Button? _disconnectButton;
+    private TextView? _account;
+    private WebView? _qrView;
+    private Button? _signInButton;
+    private Button? _signOutButton;
+
     private SteamClient? _client;
+    private SteamUser? _steamUser;
     private CallbackManager? _callbacks;
     private CancellationTokenSource? _callbackCancellation;
+    private QrAuthSession? _authSession;
+    private string? _pendingAccountName;
+    private string? _refreshToken;
+    private bool _isAuthenticated;
+    private bool _isConnecting;
+    private bool _isDestroyed;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
 
+        var scroll = new ScrollView(this);
         var layout = new LinearLayout(this)
         {
             Orientation = Orientation.Vertical
         };
-        layout.SetPadding(48, 48, 48, 48);
+        layout.SetPadding(Dp(24), Dp(28), Dp(24), Dp(24));
+        scroll.AddView(layout);
 
         var title = new TextView(this)
         {
-            Text = "SteamKit Android compatibility",
-            TextSize = 22
+            Text = "Necesse Android",
+            TextSize = 28,
+            Typeface = Android.Graphics.Typeface.Create("sans-serif", Android.Graphics.TypefaceStyle.Bold)
         };
         layout.AddView(title);
 
+        var subtitle = new TextView(this)
+        {
+            Text = "Steam account connection",
+            TextSize = 17
+        };
+        subtitle.SetTextColor(Android.Graphics.Color.Rgb(105, 105, 115));
+        layout.AddView(subtitle);
+
+        var privacy = new TextView(this)
+        {
+            Text = "Sign in with Steam's QR approval. Your password is never requested or stored by this app. Authentication goes directly from this device to Steam."
+        };
+        privacy.SetTextSize(Android.Util.ComplexUnitType.Sp, 14);
+        privacy.SetPadding(0, Dp(14), 0, Dp(14));
+        layout.AddView(privacy);
+
         _status = new TextView(this)
         {
-            Text = "This test connects to Steam's network without signing in or requesting credentials.",
-            TextSize = 16
+            Text = "Ready when you are. Connect to Steam to create a sign-in QR code.",
+            TextSize = 15
         };
+        _status.SetPadding(0, Dp(10), 0, Dp(12));
         layout.AddView(_status);
 
-        _connectButton = new Button(this) { Text = "Test Steam connection" };
-        _connectButton.Click += (_, _) => Connect();
-        layout.AddView(_connectButton);
+        _qrView = new WebView(this)
+        {
+            Visibility = ViewStates.Gone
+        };
+        _qrView.Settings.JavaScriptEnabled = false;
+        _qrView.Settings.AllowFileAccess = false;
+        _qrView.Settings.AllowContentAccess = false;
+        _qrView.SetBackgroundColor(Android.Graphics.Color.White);
+        layout.AddView(_qrView, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent,
+            Dp(300)
+        ));
 
-        _disconnectButton = new Button(this) { Text = "Disconnect", Enabled = false };
-        _disconnectButton.Click += (_, _) => Disconnect();
-        layout.AddView(_disconnectButton);
+        _account = new TextView(this)
+        {
+            TextSize = 15,
+            Visibility = ViewStates.Gone
+        };
+        _account.SetPadding(0, Dp(10), 0, Dp(10));
+        layout.AddView(_account);
 
-        SetContentView(layout);
+        _signInButton = new Button(this) { Text = "Connect to Steam" };
+        _signInButton.Click += (_, _) => StartSteamConnection();
+        layout.AddView(_signInButton);
+
+        _signOutButton = new Button(this)
+        {
+            Text = "Sign out",
+            Enabled = false
+        };
+        _signOutButton.Click += (_, _) => DisconnectFromSteam();
+        layout.AddView(_signOutButton);
+
+        var footnote = new TextView(this)
+        {
+            Text = "This is the Steam connection stage. Game ownership checks, depot downloads, and the Android game runtime are separate steps and are not represented as complete here.",
+            TextSize = 12
+        };
+        footnote.SetTextColor(Android.Graphics.Color.Rgb(110, 110, 120));
+        footnote.SetPadding(0, Dp(18), 0, 0);
+        layout.AddView(footnote);
+
+        SetContentView(scroll);
     }
 
-    private void Connect()
+    private int Dp(float value) =>
+        (int)(value * Resources!.DisplayMetrics!.Density + 0.5f);
+
+    private void StartSteamConnection()
     {
-        if (_client is not null)
+        if (_client is not null || _isConnecting)
             return;
 
-        SetStatus("Starting SteamKit…");
-        _connectButton!.Enabled = false;
+        _isConnecting = true;
+        SetStatus("Connecting securely to Steam…");
+        _signInButton!.Enabled = false;
+        HideQr();
 
         try
         {
             _client = new SteamClient();
+            _steamUser = _client.GetHandler<SteamUser>();
             _callbacks = new CallbackManager(_client);
-            _callbacks.Subscribe<SteamClient.ConnectedCallback>(_ =>
-            {
-                RunOnUiThread(() =>
-                {
-                    SetStatus("Connected to Steam successfully. Android networking and SteamKit runtime are working.");
-                    _disconnectButton!.Enabled = true;
-                });
-            });
-            _callbacks.Subscribe<SteamClient.DisconnectedCallback>(_ =>
-            {
-                RunOnUiThread(() =>
-                {
-                    SetStatus("Disconnected from Steam.");
-                    _connectButton!.Enabled = true;
-                    _disconnectButton!.Enabled = false;
-                    _client = null;
-                    _callbacks = null;
-                });
-            });
+
+            _callbacks.Subscribe<SteamClient.ConnectedCallback>(OnConnectedAsync);
+            _callbacks.Subscribe<SteamClient.DisconnectedCallback>(OnDisconnectedAsync);
+            _callbacks.Subscribe<SteamUser.LoggedOnCallback>(OnLoggedOnAsync);
+            _callbacks.Subscribe<SteamUser.LoggedOffCallback>(OnLoggedOffAsync);
 
             _callbackCancellation = new CancellationTokenSource();
-            var callbackManager = _callbacks;
-            var cancellationToken = _callbackCancellation.Token;
+            var manager = _callbacks;
+            var token = _callbackCancellation.Token;
             _ = Task.Run(() =>
             {
-                while (!cancellationToken.IsCancellationRequested)
-                    callbackManager.RunWaitCallbacks(TimeSpan.FromMilliseconds(250));
-            }, cancellationToken);
+                while (!token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        manager.RunWaitCallbacks(TimeSpan.FromMilliseconds(250));
+                    }
+                    catch (Exception)
+                    {
+                        if (!token.IsCancellationRequested)
+                            RunOnUiThread(() => SetStatus("Steam's connection stopped unexpectedly. Please try again."));
+                        break;
+                    }
+                }
+            }, token);
 
             _client.Connect();
-            SetStatus("Connecting to Steam…");
         }
         catch (Exception exception)
         {
-            Disconnect();
-            SetStatus($"SteamKit could not start: {exception.GetType().Name}");
+            DisconnectFromSteam();
+            SetStatus($"Could not start SteamKit ({exception.GetType().Name}).");
         }
     }
 
-    private void Disconnect()
+    private async Task OnConnectedAsync(SteamClient.ConnectedCallback callback)
     {
-        _callbackCancellation?.Cancel();
-        _callbackCancellation?.Dispose();
-        _callbackCancellation = null;
+        try
+        {
+            SetStatusFromWorker("Connected. Preparing Steam sign-in…");
+            var session = await _client!.Authentication.BeginAuthSessionViaQRAsync(
+                new AuthSessionDetails
+                {
+                    DeviceFriendlyName = "Necesse Android",
+                    IsPersistentSession = false
+                }
+            );
 
-        try { _client?.Disconnect(); }
-        catch { /* Disconnect is best-effort during teardown. */ }
+            _authSession = session;
+            session.ChallengeURLChanged = () =>
+            {
+                var refreshedUrl = session.ChallengeURL;
+                RunOnUiThread(() => ShowQr(refreshedUrl));
+            };
 
-        _client = null;
-        _callbacks = null;
-        if (_connectButton is not null) _connectButton.Enabled = true;
-        if (_disconnectButton is not null) _disconnectButton.Enabled = false;
+            ShowQrFromWorker(session.ChallengeURL);
+            SetStatusFromWorker("Scan this code with Steam Mobile and approve the sign-in.");
+
+            var result = await session.PollingWaitForResultAsync();
+            _pendingAccountName = result.AccountName;
+            _refreshToken = result.RefreshToken;
+
+            SetStatusFromWorker("Steam approval received. Finishing sign-in…");
+            _steamUser!.LogOn(new SteamUser.LogOnDetails
+            {
+                Username = result.AccountName,
+                AccessToken = result.RefreshToken,
+                ShouldRememberPassword = false
+            });
+        }
+        catch (Exception exception)
+        {
+            SetStatusFromWorker($"Steam sign-in could not continue ({exception.GetType().Name}).");
+            RunOnUiThread(() =>
+            {
+                _isConnecting = false;
+                if (_signInButton is not null)
+                    _signInButton.Enabled = true;
+            });
+        }
+    }
+
+    private Task OnLoggedOnAsync(SteamUser.LoggedOnCallback callback)
+    {
+        if (callback.Result != EResult.OK)
+        {
+            _refreshToken = null;
+            _pendingAccountName = null;
+            SetStatusFromWorker($"Steam sign-in was not accepted: {callback.Result}.");
+            RunOnUiThread(() =>
+            {
+                _isConnecting = false;
+                if (_signInButton is not null)
+                    _signInButton.Enabled = true;
+                HideQr();
+            });
+            return Task.CompletedTask;
+        }
+
+        _isAuthenticated = true;
+        _isConnecting = false;
+        var name = _pendingAccountName ?? "Steam account";
+        RunOnUiThread(() =>
+        {
+            SetStatus("Steam connection is active on this device.");
+            if (_account is not null)
+            {
+                _account.Text = $"Signed in as {name}";
+                _account.Visibility = ViewStates.Visible;
+            }
+            HideQr();
+            if (_signInButton is not null)
+                _signInButton.Enabled = false;
+            if (_signOutButton is not null)
+                _signOutButton.Enabled = true;
+        });
+        return Task.CompletedTask;
+    }
+
+    private Task OnLoggedOffAsync(SteamUser.LoggedOffCallback callback)
+    {
+        SetStatusFromWorker("Signed out of Steam.");
+        return Task.CompletedTask;
+    }
+
+    private Task OnDisconnectedAsync(SteamClient.DisconnectedCallback callback)
+    {
+        _isAuthenticated = false;
+        _isConnecting = false;
+        _refreshToken = null;
+        _pendingAccountName = null;
+        _authSession = null;
+
+        RunOnUiThread(() =>
+        {
+            SetStatus("Disconnected from Steam. Your sign-in token was cleared from memory.");
+            if (_account is not null)
+            {
+                _account.Text = string.Empty;
+                _account.Visibility = ViewStates.Gone;
+            }
+            HideQr();
+            if (_signInButton is not null)
+                _signInButton.Enabled = true;
+            if (_signOutButton is not null)
+                _signOutButton.Enabled = false;
+        });
+        return Task.CompletedTask;
+    }
+
+    private void ShowQrFromWorker(string challengeUrl)
+    {
+        RunOnUiThread(() => ShowQr(challengeUrl));
+    }
+
+    private void ShowQr(string challengeUrl)
+    {
+        if (_isDestroyed || _qrView is null || string.IsNullOrWhiteSpace(challengeUrl))
+            return;
+
+        try
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(challengeUrl, QRCodeGenerator.ECCLevel.Q);
+            var svg = new SvgQRCode(data).GetGraphic(8);
+            var html = """
+                <!doctype html>
+                <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+                <style>html,body{margin:0;width:100%;height:100%;display:grid;place-items:center;background:#fff}
+                svg{width:min(88vw,280px);height:min(88vw,280px)}</style></head>
+                <body>
+                """ + svg + "</body></html>";
+
+            _qrView.LoadDataWithBaseURL(
+                "https://local.necesse.invalid/",
+                html,
+                "text/html",
+                "UTF-8",
+                null
+            );
+            _qrView.Visibility = ViewStates.Visible;
+        }
+        catch (Exception exception)
+        {
+            SetStatus($"Could not render the Steam QR code ({exception.GetType().Name}).");
+        }
+    }
+
+    private void HideQr()
+    {
+        if (_qrView is null)
+            return;
+        _qrView.LoadDataWithBaseURL(null, string.Empty, "text/html", "UTF-8", null);
+        _qrView.Visibility = ViewStates.Gone;
+    }
+
+    private void SetStatusFromWorker(string message)
+    {
+        RunOnUiThread(() => SetStatus(message));
     }
 
     private void SetStatus(string message)
     {
-        if (_status is not null)
+        if (!_isDestroyed && _status is not null)
             _status.Text = message;
+    }
+
+    private void DisconnectFromSteam()
+    {
+        try
+        {
+            if (_isAuthenticated)
+                _steamUser?.LogOff();
+        }
+        catch
+        {
+            // Disconnect below still clears the local session state.
+        }
+
+        _callbackCancellation?.Cancel();
+        _callbackCancellation?.Dispose();
+        _callbackCancellation = null;
+
+        try
+        {
+            _client?.Disconnect();
+        }
+        catch
+        {
+            // Network teardown is best-effort.
+        }
+
+        _refreshToken = null;
+        _pendingAccountName = null;
+        _authSession = null;
+        _isAuthenticated = false;
+        _isConnecting = false;
+        _client = null;
+        _steamUser = null;
+        _callbacks = null;
+
+        if (!_isDestroyed)
+        {
+            HideQr();
+            if (_account is not null)
+            {
+                _account.Text = string.Empty;
+                _account.Visibility = ViewStates.Gone;
+            }
+            SetStatus("Signed out. The Steam session token was cleared from memory.");
+            if (_signInButton is not null)
+                _signInButton.Enabled = true;
+            if (_signOutButton is not null)
+                _signOutButton.Enabled = false;
+        }
     }
 
     protected override void OnDestroy()
     {
-        Disconnect();
+        _isDestroyed = true;
+        DisconnectFromSteam();
+        _qrView?.Destroy();
+        _qrView = null;
         base.OnDestroy();
     }
 }
