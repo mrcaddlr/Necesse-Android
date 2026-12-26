@@ -24,9 +24,12 @@ public sealed class MainActivity : Activity
     private Button? _graphicsButton;
     private Button? _runtimeButton;
     private Button? _javaSmokeButton;
+    private Button? _inspectButton;
     private TextView? _runtimeStatus;
     private Button? _cancelDownloadButton;
     private TextView? _downloadStatus;
+    private TextView? _packageStatus;
+    private string? _downloadDirectory;
 
     private SteamClient? _client;
     private SteamUser? _steamUser;
@@ -189,6 +192,22 @@ public sealed class MainActivity : Activity
         _cancelDownloadButton.Click += (_, _) => _downloadCancellation?.Cancel();
         layout.AddView(_cancelDownloadButton);
 
+        _inspectButton = new Button(this)
+        {
+            Text = "Inspect downloaded game files",
+            Enabled = false
+        };
+        _inspectButton.Click += async (_, _) => await InspectDownloadedPackageAsync();
+        layout.AddView(_inspectButton);
+
+        _packageStatus = new TextView(this)
+        {
+            Text = "Package analysis becomes available after the Steam depot is downloaded.",
+            TextSize = 13
+        };
+        _packageStatus.SetPadding(0, Dp(8), 0, Dp(8));
+        layout.AddView(_packageStatus);
+
         _downloadStatus = new TextView(this)
         {
             Text = "The game download becomes available after Steam confirms ownership.",
@@ -207,6 +226,9 @@ public sealed class MainActivity : Activity
         layout.AddView(footnote);
 
         SetContentView(scroll);
+        _downloadDirectory = Path.Combine(FilesDir!.AbsolutePath, "necesse-steam-linux");
+        if (Directory.Exists(_downloadDirectory) && _inspectButton is not null)
+            _inspectButton.Enabled = true;
         _runtimeHome = JavaRuntimeInstaller.GetInstalledRuntimeHome(FilesDir!.AbsolutePath);
         if (_runtimeHome is not null)
         {
@@ -452,6 +474,38 @@ public sealed class MainActivity : Activity
 
 
 
+
+    private async Task InspectDownloadedPackageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_downloadDirectory) || !Directory.Exists(_downloadDirectory))
+            return;
+
+        if (_inspectButton is not null)
+            _inspectButton.Enabled = false;
+
+        try
+        {
+            SetStatus("Inspecting downloaded Necesse files locally…");
+            var report = await GamePackageInspector.InspectAsync(_downloadDirectory);
+            if (_packageStatus is not null)
+                _packageStatus.Text = GamePackageInspector.CreateSummary(report);
+            SetStatus(report.HasNecesseJar
+                ? "Package inspection complete. Necesse.jar was found."
+                : "Package inspection complete. Necesse.jar was not found.");
+        }
+        catch (Exception exception)
+        {
+            SetStatus("Package inspection failed (" + exception.GetType().Name + ").");
+            if (_packageStatus is not null)
+                _packageStatus.Text = "The downloaded files could not be inspected. Retry after checking the depot download.";
+        }
+        finally
+        {
+            if (!_isDestroyed && _inspectButton is not null)
+                _inspectButton.Enabled = Directory.Exists(_downloadDirectory);
+        }
+    }
+
     private async Task RunJavaSmokeTestAsync()
     {
         if (string.IsNullOrWhiteSpace(_runtimeHome))
@@ -597,6 +651,9 @@ public sealed class MainActivity : Activity
                 cancellation.Token
             );
 
+            _downloadDirectory = result.InstallDirectory;
+            if (_inspectButton is not null)
+                _inspectButton.Enabled = true;
             SetStatus("Steam download completed and file hashes were checked.");
             if (_downloadStatus is not null)
             {
