@@ -15,5 +15,10 @@
   <ItemGroup>
     <PackageReference Include="SteamKit2" Version="3.5.0" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
+    <AndroidNativeLibrary Include="native-libs/arm64-v8a/libnecessejvm.so" />
+    <AndroidNativeLibrary Include="native-libs/armeabi-v7a/libnecessejvm.so" />
+    <AndroidNativeLibrary Include="native-libs/x86/libnecessejvm.so" />
+    <AndroidNativeLibrary Include="native-libs/x86_64/libnecessejvm.so" />
+    <AndroidAsset Include="assets/jvm-smoke.jar" Link="jvm-smoke.jar" />
   </ItemGroup>
 </Project>
