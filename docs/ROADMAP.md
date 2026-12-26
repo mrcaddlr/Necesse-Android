@@ -8,7 +8,7 @@
 - [x] Verify Kotlin debug APK build and inspector tests.
 - [x] Add a bounded local package inspector.
 - [x] Add ABI path-classification unit tests.
-- [ ] Verify the latest credential, graphics, and downloader changes in CI.
+- [ ] Verify the latest runtime installer and native JVM bridge in CI.
 
 ## Phase 1 — Package inspection
 
@@ -34,23 +34,26 @@
 - [x] Request the depot decryption key through Steam.
 - [x] Download the Linux depot manifest and chunks directly from Steam CDN.
 - [x] Verify downloaded files by SHA-1 before moving them into place.
+- [x] Add per-chunk resume and CDN failover.
 - [x] Add low-storage checks, progress feedback, and cancellation.
 - [x] Add an OpenGL ES 2.0 capability probe.
-- [ ] Pass CI for the latest sign-in, graphics, and downloader implementation.
 - [ ] Verify sign-in and depot download on a physical Android device.
-- [ ] Add per-chunk resume and process-death recovery.
-- [ ] Add safe retry/failover for chunk downloads across CDN servers.
 - [ ] Consolidate Steam client and Kotlin inspector into one Android app.
 
-## Phase 3 — Runtime proof of concept
+## Phase 3 — Java runtime and native launch
 
-- [ ] Select and integrate a maintained Android-compatible Java runtime.
-- [ ] Validate Java 17 compatibility.
-- [ ] Identify the minimum LWJGL API surface used by Necesse.
-- [ ] Replace desktop GLFW/windowing calls with an Android-compatible backend.
-- [ ] Prove OpenGL rendering through the selected LWJGL bridge.
-- [ ] Add audio and input compatibility tests.
-- [ ] Measure startup memory and sustained runtime memory.
+- [x] Identify a Pojav-derived Android Java runtime architecture.
+- [x] Add a verified, on-demand Java 17 runtime installer.
+- [x] Detect the device ABI and validate runtime version and architecture.
+- [x] Add a native JNI bridge and build it for four Android ABIs.
+- [x] Add a minimal Java 17 smoke-test class and runtime test UI.
+- [ ] Pass CI for runtime installer and native bridge.
+- [ ] Verify Java 17 VM startup on a physical Android device.
+- [ ] Integrate Android linker namespace/class-loader hooks if required.
+- [ ] Add Android GLFW surface and input backend.
+- [ ] Integrate Android-compatible LWJGL bindings.
+- [ ] Add OpenAL/audio compatibility.
+- [ ] Add graphics translation only if Necesse's GL requirements need it.
 
 ## Phase 4 — Game integration
 
