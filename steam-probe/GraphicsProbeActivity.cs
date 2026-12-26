@@ -42,7 +42,7 @@ public sealed class GraphicsProbeActivity : Activity, GLSurfaceView.IRenderer
         _surface = new GLSurfaceView(this);
         _surface.SetEGLContextClientVersion(2);
         _surface.SetRenderer(this);
-        _surface.RenderMode = GLSurfaceView.RenderMode.WhenDirty;
+        _surface.RenderMode = Rendermode.WhenDirty;
         layout.AddView(_surface, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
             0,
