@@ -235,7 +235,7 @@ public sealed class MainActivity : Activity
                 ShouldRememberPassword = false
             });
         }
-        catch (OperationCanceledException)
+        catch (System.OperationCanceledException)
         {
             return;
         }
@@ -361,7 +361,7 @@ public sealed class MainActivity : Activity
                     "\nSaved locally: " + result.InstallDirectory;
             }
         }
-        catch (OperationCanceledException)
+        catch (System.OperationCanceledException)
         {
             SetStatus("Download cancelled. The incomplete file was discarded.");
             if (_downloadStatus is not null)
