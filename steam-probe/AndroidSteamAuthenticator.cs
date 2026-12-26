@@ -56,6 +56,8 @@ internal sealed class AndroidSteamAuthenticator(Activity activity) : IAuthentica
                 InputType = InputTypes.ClassText | InputTypes.TextVariationVisiblePassword
             };
             input.SetSingleLine(true);
+            input.SaveEnabled = false;
+            input.ImportantForAutofill = ImportantForAutofill.No;
 
             var builder = new AlertDialog.Builder(activity);
             builder.SetTitle(title);
