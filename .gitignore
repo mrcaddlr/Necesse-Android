@@ -6,3 +6,7 @@ local.properties
 *.jks
 *.keystore
 secrets.properties
+
+# Generated Android JVM bridge binaries and smoke-test asset
+steam-probe/native-libs/
+steam-probe/assets/jvm-smoke.jar
