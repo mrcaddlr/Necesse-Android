@@ -33,7 +33,7 @@ public static class SteamDepotDownloader
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(steamClient);
-                var apps = steamClient.GetHandler<SteamApps>()
+        var apps = steamClient.GetHandler<SteamApps>()
             ?? throw new InvalidOperationException("Steam Apps handler is unavailable.");
         var content = steamClient.GetHandler<SteamContent>()
             ?? throw new InvalidOperationException("Steam Content handler is unavailable.");
@@ -51,10 +51,11 @@ public static class SteamDepotDownloader
             null
         );
 
-        var product = productResult.Results
+        var product = productResult.Results?
             .SelectMany(result => result.Apps.Values)
-            .FirstOrDefault()
-            ?? throw new InvalidOperationException("Steam did not return Necesse product metadata.");
+            .FirstOrDefault();
+        if (product is null)
+            throw new InvalidOperationException("Steam did not return Necesse product metadata.");
 
         var depotNode = product.KeyValues["depots"][LinuxDepotId.ToString()];
         var manifestText = depotNode["manifests"]["public"].AsString();
