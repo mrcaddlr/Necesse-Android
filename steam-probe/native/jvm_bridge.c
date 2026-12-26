@@ -91,12 +91,14 @@ int necesse_jvm_run(
         return -1;
     }
 
-    char library_path[PATH_MAX * 3];
+    char library_path[PATH_MAX * 8];
     snprintf(
         library_path,
         sizeof(library_path),
-        "%s/lib:%s/lib/server:%s/lib/client:%s/lib/%s/server:%s/lib/jli:%s",
+        "%s/lib:%s/lib/%s:%s/lib/server:%s/lib/client:%s/lib/%s/server:%s/lib/jli:%s",
         java_home,
+        java_home,
+        runtime_arch,
         java_home,
         java_home,
         java_home,
