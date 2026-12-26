@@ -27,7 +27,6 @@ public sealed class MainActivity : Activity
     private CancellationTokenSource? _callbackCancellation;
     private QrAuthSession? _authSession;
     private string? _pendingAccountName;
-    private string? _refreshToken;
     private bool _isAuthenticated;
     private bool _ownsNecesse;
     private bool _isConnecting;
@@ -227,7 +226,6 @@ public sealed class MainActivity : Activity
             var authCancellation = _callbackCancellation?.Token ?? CancellationToken.None;
             var result = await session.PollingWaitForResultAsync().WaitAsync(authCancellation);
             _pendingAccountName = result.AccountName;
-            _refreshToken = result.RefreshToken;
 
             SetStatusFromWorker("Steam approval received. Finishing sign-in…");
             _steamUser!.LogOn(new SteamUser.LogOnDetails
@@ -373,7 +371,7 @@ public sealed class MainActivity : Activity
         {
             SetStatus("Necesse download failed (" + exception.GetType().Name + ").");
             if (_downloadStatus is not null)
-                _downloadStatus.Text = exception.Message;
+                _downloadStatus.Text = "Steam could not complete the download. Check the connection and available storage, then retry.";
         }
         finally
         {
@@ -412,7 +410,6 @@ public sealed class MainActivity : Activity
         _isAuthenticated = false;
         _ownsNecesse = false;
         _isConnecting = false;
-        _refreshToken = null;
         _pendingAccountName = null;
         _authSession = null;
 
