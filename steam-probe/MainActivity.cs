@@ -209,10 +209,10 @@ public sealed class MainActivity : Activity
         }
         catch (Exception exception)
         {
-            SetStatusFromWorker($"Steam sign-in could not continue ({exception.GetType().Name}).");
+            DisconnectFromSteam();
             RunOnUiThread(() =>
             {
-                _isConnecting = false;
+                SetStatus($"Steam sign-in could not continue ({exception.GetType().Name}).");
                 if (_signInButton is not null)
                     _signInButton.Enabled = true;
             });
