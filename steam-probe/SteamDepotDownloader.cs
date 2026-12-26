@@ -33,26 +33,23 @@ public static class SteamDepotDownloader
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(steamClient);
-        if (!steamClient.IsConnected)
-            throw new InvalidOperationException("Steam is disconnected. Sign in again before downloading.");
-
-        var apps = steamClient.GetHandler<SteamApps>()
+                var apps = steamClient.GetHandler<SteamApps>()
             ?? throw new InvalidOperationException("Steam Apps handler is unavailable.");
         var content = steamClient.GetHandler<SteamContent>()
             ?? throw new InvalidOperationException("Steam Content handler is unavailable.");
 
         status?.Invoke("Checking your Necesse license…");
-        var ownership = await apps.GetAppOwnershipTicket(NecesseAppId).WaitAsync(cancellationToken);
+        var ownership = await apps.GetAppOwnershipTicket(NecesseAppId);
         if (ownership.Result != EResult.OK)
             throw new InvalidOperationException("Steam did not confirm ownership of Necesse (" + ownership.Result + ").");
 
         status?.Invoke("Getting the latest public Linux depot manifest…");
-        var tokenResult = await apps.PICSGetAccessTokens(NecesseAppId, null).WaitAsync(cancellationToken);
+        var tokenResult = await apps.PICSGetAccessTokens(NecesseAppId, null);
         var accessToken = tokenResult.AppTokens.TryGetValue(NecesseAppId, out var token) ? token : 0UL;
         var productResult = await apps.PICSGetProductInfo(
             new SteamApps.PICSRequest(NecesseAppId, accessToken),
             null
-        ).WaitAsync(cancellationToken);
+        );
 
         var product = productResult.Results
             .SelectMany(result => result.Apps.Values)
@@ -68,8 +65,7 @@ public static class SteamDepotDownloader
         _ = ulong.TryParse(branchNode["buildid"].AsString(), out var buildId);
 
         status?.Invoke("Requesting the Linux depot decryption key…");
-        var depotKeyResult = await apps.GetDepotDecryptionKey(LinuxDepotId, NecesseAppId)
-            .WaitAsync(cancellationToken);
+        var depotKeyResult = await apps.GetDepotDecryptionKey(LinuxDepotId, NecesseAppId);
         if (depotKeyResult.Result != EResult.OK || depotKeyResult.DepotKey is not { Length: 32 })
             throw new InvalidOperationException("Steam did not provide the Linux depot key (" + depotKeyResult.Result + ").");
 
