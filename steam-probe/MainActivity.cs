@@ -18,6 +18,7 @@ public sealed class MainActivity : Activity
     private Button? _signInButton;
     private Button? _signOutButton;
     private Button? _downloadButton;
+    private Button? _graphicsButton;
     private Button? _cancelDownloadButton;
     private TextView? _downloadStatus;
 
@@ -118,6 +119,13 @@ public sealed class MainActivity : Activity
         _downloadButton.Click += async (_, _) => await DownloadNecesseAsync();
         layout.AddView(_downloadButton);
 
+        _graphicsButton = new Button(this)
+        {
+            Text = "Test Android graphics"
+        };
+        _graphicsButton.Click += (_, _) => StartActivity(typeof(GraphicsProbeActivity));
+        layout.AddView(_graphicsButton);
+
         _cancelDownloadButton = new Button(this)
         {
             Text = "Cancel download",
@@ -136,7 +144,7 @@ public sealed class MainActivity : Activity
 
         var footnote = new TextView(this)
         {
-            Text = "This is the Steam connection stage. Game ownership checks, depot downloads, and the Android game runtime are separate steps and are not represented as complete here.",
+            Text = "Steam sign-in, ownership checks, and Linux depot acquisition are prototyped here. The graphics check is a separate compatibility test, not proof that the Java game runtime works.",
             TextSize = 12
         };
         footnote.SetTextColor(Android.Graphics.Color.Rgb(110, 110, 120));
