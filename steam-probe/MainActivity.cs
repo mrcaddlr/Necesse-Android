@@ -26,6 +26,7 @@ public sealed class MainActivity : Activity
     private string? _pendingAccountName;
     private string? _refreshToken;
     private bool _isAuthenticated;
+    private bool _ownsNecesse;
     private bool _isConnecting;
     private bool _isDestroyed;
 
@@ -59,7 +60,7 @@ public sealed class MainActivity : Activity
 
         var privacy = new TextView(this)
         {
-            Text = "Sign in with Steam's QR approval. Your password is never requested or stored by this app. Authentication goes directly from this device to Steam."
+            Text = "Approve sign-in with Steam Mobile. Your password and Steam Guard codes are never requested or stored here. Authentication goes directly from this device to Steam. Use a second device to scan the QR code."
         };
         privacy.SetTextSize(Android.Util.ComplexUnitType.Sp, 14);
         privacy.SetPadding(0, Dp(14), 0, Dp(14));
@@ -218,21 +219,18 @@ public sealed class MainActivity : Activity
         }
     }
 
-    private Task OnLoggedOnAsync(SteamUser.LoggedOnCallback callback)
+    private async Task OnLoggedOnAsync(SteamUser.LoggedOnCallback callback)
     {
         if (callback.Result != EResult.OK)
         {
-            _refreshToken = null;
-            _pendingAccountName = null;
-            SetStatusFromWorker($"Steam sign-in was not accepted: {callback.Result}.");
+            DisconnectFromSteam();
             RunOnUiThread(() =>
             {
-                _isConnecting = false;
+                SetStatus("Steam sign-in was not accepted: " + callback.Result + ".");
                 if (_signInButton is not null)
                     _signInButton.Enabled = true;
-                HideQr();
             });
-            return Task.CompletedTask;
+            return;
         }
 
         _isAuthenticated = true;
@@ -240,10 +238,10 @@ public sealed class MainActivity : Activity
         var name = _pendingAccountName ?? "Steam account";
         RunOnUiThread(() =>
         {
-            SetStatus("Steam connection is active on this device.");
+            SetStatus("Signed in. Checking Necesse ownership with Steam…");
             if (_account is not null)
             {
-                _account.Text = $"Signed in as {name}";
+                _account.Text = "Signed in as " + name;
                 _account.Visibility = ViewStates.Visible;
             }
             HideQr();
@@ -252,7 +250,23 @@ public sealed class MainActivity : Activity
             if (_signOutButton is not null)
                 _signOutButton.Enabled = true;
         });
-        return Task.CompletedTask;
+
+        try
+        {
+            var apps = _client!.GetHandler<SteamApps>()
+                ?? throw new InvalidOperationException("Steam Apps handler is unavailable.");
+            var ownership = await apps.GetAppOwnershipTicket(1169040);
+            _ownsNecesse = ownership.Result == EResult.OK;
+            var message = _ownsNecesse
+                ? "Steam sign-in complete. Necesse ownership was confirmed by Steam."
+                : "Steam sign-in complete, but Steam did not issue a Necesse ownership ticket (" + ownership.Result + ").";
+            SetStatusFromWorker(message);
+        }
+        catch (Exception exception)
+        {
+            _ownsNecesse = false;
+            SetStatusFromWorker("Signed in, but the Necesse ownership check failed (" + exception.GetType().Name + ").");
+        }
     }
 
     private Task OnLoggedOffAsync(SteamUser.LoggedOffCallback callback)
@@ -264,6 +278,7 @@ public sealed class MainActivity : Activity
     private Task OnDisconnectedAsync(SteamClient.DisconnectedCallback callback)
     {
         _isAuthenticated = false;
+        _ownsNecesse = false;
         _isConnecting = false;
         _refreshToken = null;
         _pendingAccountName = null;
