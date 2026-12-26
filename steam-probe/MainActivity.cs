@@ -16,6 +16,9 @@ public sealed class MainActivity : Activity
     private TextView? _account;
     private WebView? _qrView;
     private Button? _signInButton;
+    private Button? _credentialsButton;
+    private EditText? _usernameInput;
+    private EditText? _passwordInput;
     private Button? _signOutButton;
     private Button? _downloadButton;
     private Button? _graphicsButton;
@@ -28,6 +31,9 @@ public sealed class MainActivity : Activity
     private CancellationTokenSource? _callbackCancellation;
     private QrAuthSession? _authSession;
     private string? _pendingAccountName;
+    private string? _pendingUsername;
+    private string? _pendingPassword;
+    private bool _useQrSignIn = true;
     private bool _isAuthenticated;
     private bool _ownsNecesse;
     private bool _isConnecting;
@@ -64,7 +70,7 @@ public sealed class MainActivity : Activity
 
         var privacy = new TextView(this)
         {
-            Text = "Approve sign-in with Steam Mobile. Your password and Steam Guard codes are never requested or stored here. Authentication goes directly from this device to Steam. Use a second device to scan the QR code."
+            Text = "Sign in with Steam QR approval or your account details. Passwords and verification codes stay on this device and are sent directly to Steam. They are never written to project services or logs."
         };
         privacy.SetTextSize(Android.Util.ComplexUnitType.Sp, 14);
         privacy.SetPadding(0, Dp(14), 0, Dp(14));
@@ -72,7 +78,7 @@ public sealed class MainActivity : Activity
 
         _status = new TextView(this)
         {
-            Text = "Ready when you are. Connect to Steam to create a sign-in QR code.",
+            Text = "Choose a Steam sign-in method.",
             TextSize = 15
         };
         _status.SetPadding(0, Dp(10), 0, Dp(12));
@@ -99,8 +105,28 @@ public sealed class MainActivity : Activity
         _account.SetPadding(0, Dp(10), 0, Dp(10));
         layout.AddView(_account);
 
-        _signInButton = new Button(this) { Text = "Connect to Steam" };
-        _signInButton.Click += (_, _) => StartSteamConnection();
+        _usernameInput = new EditText(this)
+        {
+            Hint = "Steam account name",
+            InputType = Android.Text.InputTypes.ClassText
+        };
+        _usernameInput.SetSingleLine(true);
+        layout.AddView(_usernameInput);
+
+        _passwordInput = new EditText(this)
+        {
+            Hint = "Steam password",
+            InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword
+        };
+        _passwordInput.SetSingleLine(true);
+        layout.AddView(_passwordInput);
+
+        _credentialsButton = new Button(this) { Text = "Sign in with Steam account" };
+        _credentialsButton.Click += (_, _) => StartSteamConnection(useQr: false);
+        layout.AddView(_credentialsButton);
+
+        _signInButton = new Button(this) { Text = "Sign in with QR code" };
+        _signInButton.Click += (_, _) => StartSteamConnection(useQr: true);
         layout.AddView(_signInButton);
 
         _signOutButton = new Button(this)
@@ -157,14 +183,30 @@ public sealed class MainActivity : Activity
     private int Dp(float value) =>
         (int)(value * Resources!.DisplayMetrics!.Density + 0.5f);
 
-    private void StartSteamConnection()
+    private void StartSteamConnection(bool useQr)
     {
         if (_client is not null || _isConnecting)
             return;
 
+        _useQrSignIn = useQr;
+        if (!useQr)
+        {
+            _pendingUsername = _usernameInput?.Text?.Trim();
+            _pendingPassword = _passwordInput?.Text;
+            if (string.IsNullOrWhiteSpace(_pendingUsername) || string.IsNullOrEmpty(_pendingPassword))
+            {
+                SetStatus("Enter your Steam account name and password, or use QR sign-in.");
+                _pendingPassword = null;
+                return;
+            }
+        }
+
         _isConnecting = true;
-        SetStatus("Connecting securely to Steam…");
-        _signInButton!.Enabled = false;
+        SetStatus(useQr
+            ? "Connecting to Steam for QR approval…"
+            : "Connecting to Steam for secure account sign-in…");
+        if (_signInButton is not null) _signInButton.Enabled = false;
+        if (_credentialsButton is not null) _credentialsButton.Enabled = false;
         HideQr();
 
         try
@@ -203,7 +245,7 @@ public sealed class MainActivity : Activity
         catch (Exception exception)
         {
             DisconnectFromSteam();
-            SetStatus($"Could not start SteamKit ({exception.GetType().Name}).");
+            SetStatus("Could not start SteamKit (" + exception.GetType().Name + ").");
         }
     }
 
@@ -211,30 +253,64 @@ public sealed class MainActivity : Activity
     {
         try
         {
-            SetStatusFromWorker("Connected. Preparing Steam sign-in…");
-            var session = await _client!.Authentication.BeginAuthSessionViaQRAsync(
-                new AuthSessionDetails
-                {
-                    DeviceFriendlyName = "Necesse Android",
-                    IsPersistentSession = false
-                }
-            );
-
-            _authSession = session;
-            session.ChallengeURLChanged = () =>
-            {
-                if (_isDestroyed) return;
-                var refreshedUrl = session.ChallengeURL;
-                RunOnUiThread(() => ShowQr(refreshedUrl));
-            };
-
-            ShowQrFromWorker(session.ChallengeURL);
-            SetStatusFromWorker("Scan this code with Steam Mobile and approve the sign-in.");
-
             var authCancellation = _callbackCancellation?.Token ?? CancellationToken.None;
-            var result = await session.PollingWaitForResultAsync().WaitAsync(authCancellation);
-            _pendingAccountName = result.AccountName;
+            AuthPollResult result;
 
+            if (_useQrSignIn)
+            {
+                SetStatusFromWorker("Connected. Preparing Steam QR sign-in…");
+                var session = await _client!.Authentication.BeginAuthSessionViaQRAsync(
+                    new AuthSessionDetails
+                    {
+                        DeviceFriendlyName = "Necesse Android",
+                        IsPersistentSession = false
+                    }
+                );
+
+                _authSession = session;
+                session.ChallengeURLChanged = () =>
+                {
+                    if (_isDestroyed) return;
+                    var refreshedUrl = session.ChallengeURL;
+                    RunOnUiThread(() => ShowQr(refreshedUrl));
+                };
+
+                ShowQrFromWorker(session.ChallengeURL);
+                SetStatusFromWorker("Scan this code with Steam Mobile and approve the sign-in.");
+                result = await session.PollingWaitForResultAsync(authCancellation);
+                _authSession = null;
+            }
+            else
+            {
+                SetStatusFromWorker("Connected. Sending encrypted sign-in request to Steam…");
+                var username = _pendingUsername
+                    ?? throw new InvalidOperationException("Steam account name is missing.");
+                var password = _pendingPassword
+                    ?? throw new InvalidOperationException("Steam password is missing.");
+
+                var details = new AuthSessionDetails
+                {
+                    Username = username,
+                    Password = password,
+                    DeviceFriendlyName = "Necesse Android",
+                    IsPersistentSession = false,
+                    Authenticator = new AndroidSteamAuthenticator(this)
+                };
+
+                var session = await _client!.Authentication.BeginAuthSessionViaCredentialsAsync(details);
+                details.Password = null;
+                _pendingPassword = null;
+                RunOnUiThread(() =>
+                {
+                    if (_passwordInput is not null)
+                        _passwordInput.Text = string.Empty;
+                });
+
+                SetStatusFromWorker("Steam requested verification. Complete the Steam Guard step.");
+                result = await session.PollingWaitForResultAsync(authCancellation);
+            }
+
+            _pendingAccountName = result.AccountName;
             SetStatusFromWorker("Steam approval received. Finishing sign-in…");
             _steamUser!.LogOn(new SteamUser.LogOnDetails
             {
@@ -245,16 +321,22 @@ public sealed class MainActivity : Activity
         }
         catch (System.OperationCanceledException)
         {
+            _pendingPassword = null;
             return;
         }
         catch (Exception exception)
         {
+            _pendingPassword = null;
             DisconnectFromSteam();
             RunOnUiThread(() =>
             {
-                SetStatus($"Steam sign-in could not continue ({exception.GetType().Name}).");
+                SetStatus("Steam sign-in could not continue (" + exception.GetType().Name + ").");
                 if (_signInButton is not null)
                     _signInButton.Enabled = true;
+                if (_credentialsButton is not null)
+                    _credentialsButton.Enabled = true;
+                if (_passwordInput is not null)
+                    _passwordInput.Text = string.Empty;
             });
         }
     }
@@ -269,6 +351,8 @@ public sealed class MainActivity : Activity
                 SetStatus("Steam sign-in was not accepted: " + callback.Result + ".");
                 if (_signInButton is not null)
                     _signInButton.Enabled = true;
+                if (_credentialsButton is not null)
+                    _credentialsButton.Enabled = true;
             });
             return;
         }
@@ -287,6 +371,8 @@ public sealed class MainActivity : Activity
             HideQr();
             if (_signInButton is not null)
                 _signInButton.Enabled = false;
+            if (_credentialsButton is not null)
+                _credentialsButton.Enabled = false;
             if (_signOutButton is not null)
                 _signOutButton.Enabled = true;
         });
@@ -433,6 +519,10 @@ public sealed class MainActivity : Activity
             HideQr();
             if (_signInButton is not null)
                 _signInButton.Enabled = true;
+            if (_credentialsButton is not null)
+                _credentialsButton.Enabled = true;
+            if (_passwordInput is not null)
+                _passwordInput.Text = string.Empty;
             if (_signOutButton is not null)
                 _signOutButton.Enabled = false;
             if (_downloadButton is not null)
