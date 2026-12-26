@@ -70,9 +70,9 @@ public sealed class GraphicsProbeActivity : Activity, GLSurfaceView.IRenderer
         });
     }
 
-    public void OnSurfaceChanged(IGL10 gl, int width, int height)
+    public void OnSurfaceChanged(IGL10? gl, int width, int height)
     {
-        gl.GlViewport(0, 0, width, height);
+        gl?.GlViewport(0, 0, width, height);
     }
 
     public void OnDrawFrame(IGL10? gl)
