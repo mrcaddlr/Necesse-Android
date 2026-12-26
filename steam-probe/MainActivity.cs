@@ -23,6 +23,7 @@ public sealed class MainActivity : Activity
     private Button? _downloadButton;
     private Button? _graphicsButton;
     private Button? _runtimeButton;
+    private Button? _javaSmokeButton;
     private TextView? _runtimeStatus;
     private Button? _cancelDownloadButton;
     private TextView? _downloadStatus;
@@ -41,6 +42,7 @@ public sealed class MainActivity : Activity
     private bool _isConnecting;
     private bool _isDestroyed;
     private CancellationTokenSource? _downloadCancellation;
+    private string? _runtimeHome;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -171,6 +173,14 @@ public sealed class MainActivity : Activity
         _runtimeStatus.SetPadding(0, Dp(8), 0, Dp(8));
         layout.AddView(_runtimeStatus);
 
+        _javaSmokeButton = new Button(this)
+        {
+            Text = "Test Java 17 VM",
+            Enabled = false
+        };
+        _javaSmokeButton.Click += async (_, _) => await RunJavaSmokeTestAsync();
+        layout.AddView(_javaSmokeButton);
+
         _cancelDownloadButton = new Button(this)
         {
             Text = "Cancel download",
@@ -197,6 +207,14 @@ public sealed class MainActivity : Activity
         layout.AddView(footnote);
 
         SetContentView(scroll);
+        _runtimeHome = JavaRuntimeInstaller.GetInstalledRuntimeHome(FilesDir!.AbsolutePath);
+        if (_runtimeHome is not null)
+        {
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text = "Java 17 runtime is installed for this device.";
+            if (_javaSmokeButton is not null)
+                _javaSmokeButton.Enabled = true;
+        }
     }
 
     private int Dp(float value) =>
@@ -433,6 +451,44 @@ public sealed class MainActivity : Activity
 
 
 
+
+    private async Task RunJavaSmokeTestAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_runtimeHome))
+            return;
+
+        if (_javaSmokeButton is not null)
+            _javaSmokeButton.Enabled = false;
+
+        try
+        {
+            SetStatus("Starting the Android Java 17 virtual machine…");
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text = "Loading libjvm.so and running a minimal Java main class…";
+
+            var result = await Task.Run(() =>
+                NativeJavaRunner.RunSmokeTest(this, _runtimeHome)
+            );
+
+            SetStatus("Android Java 17 VM smoke test passed.");
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text =
+                    result + "\nThe Java VM starts on Android. Next: connect Android GLFW and the LWJGL native backend.";
+        }
+        catch (Exception exception)
+        {
+            SetStatus("Android Java VM smoke test failed (" + exception.GetType().Name + ").");
+            if (_runtimeStatus is not null)
+                _runtimeStatus.Text =
+                    "The runtime is installed, but the native JVM loader needs more Android linker compatibility work.";
+        }
+        finally
+        {
+            if (!_isDestroyed && _javaSmokeButton is not null)
+                _javaSmokeButton.Enabled = !string.IsNullOrWhiteSpace(_runtimeHome);
+        }
+    }
+
     private async Task InstallJavaRuntimeAsync()
     {
         if (_downloadCancellation is not null)
@@ -463,6 +519,9 @@ public sealed class MainActivity : Activity
                 cancellation.Token
             );
 
+            _runtimeHome = result.RuntimeHome;
+            if (_javaSmokeButton is not null)
+                _javaSmokeButton.Enabled = true;
             SetStatus("Java 17 runtime installed and verified.");
             if (_runtimeStatus is not null)
                 _runtimeStatus.Text =
