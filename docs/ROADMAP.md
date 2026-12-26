@@ -8,7 +8,7 @@
 - [x] Verify Kotlin debug APK build and inspector tests.
 - [x] Add a bounded local package inspector.
 - [x] Add ABI path-classification unit tests.
-- [ ] Verify the latest QR/download changes in CI.
+- [ ] Verify the latest credential, graphics, and downloader changes in CI.
 
 ## Phase 1 — Package inspection
 
@@ -26,14 +26,17 @@
 - [x] Identify SteamKit as a maintained Steam network/authentication/content library.
 - [x] Add a .NET 10 Android SteamKit application.
 - [x] Implement local Steam QR authentication.
-- [x] Avoid password and Steam Guard code collection.
+- [x] Implement local username/password authentication using SteamKit's RSA-encrypted credentials flow.
+- [x] Add local Steam Guard email and authenticator-code prompts.
+- [x] Avoid password persistence and secret logging.
 - [x] Check Necesse ownership through Steam.
 - [x] Resolve the current public Linux depot manifest through PICS metadata.
 - [x] Request the depot decryption key through Steam.
 - [x] Download the Linux depot manifest and chunks directly from Steam CDN.
 - [x] Verify downloaded files by SHA-1 before moving them into place.
 - [x] Add low-storage checks, progress feedback, and cancellation.
-- [ ] Pass CI for the latest Steam sign-in and downloader implementation.
+- [x] Add an OpenGL ES 2.0 capability probe.
+- [ ] Pass CI for the latest sign-in, graphics, and downloader implementation.
 - [ ] Verify sign-in and depot download on a physical Android device.
 - [ ] Add per-chunk resume and process-death recovery.
 - [ ] Add safe retry/failover for chunk downloads across CDN servers.
@@ -44,7 +47,9 @@
 - [ ] Select and integrate a maintained Android-compatible Java runtime.
 - [ ] Validate Java 17 compatibility.
 - [ ] Identify the minimum LWJGL API surface used by Necesse.
-- [ ] Create a minimal graphics/audio/input compatibility test.
+- [ ] Replace desktop GLFW/windowing calls with an Android-compatible backend.
+- [ ] Prove OpenGL rendering through the selected LWJGL bridge.
+- [ ] Add audio and input compatibility tests.
 - [ ] Measure startup memory and sustained runtime memory.
 
 ## Phase 4 — Game integration
