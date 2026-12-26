@@ -150,7 +150,7 @@ private fun HomeScreen() {
             item {
                 Text("JAR inventory", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             }
-            items(packageReport.jars, key = { it.name }) { jar ->
+            items(packageReport.jars, key = { it.relativePath }) { jar ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(jar.name, fontWeight = FontWeight.SemiBold)
@@ -160,6 +160,9 @@ private fun HomeScreen() {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (jar.relativePath != jar.name) {
+                            Text(jar.relativePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (jar.lwjglModules.isNotEmpty()) {
                             Text("LWJGL: ${jar.lwjglModules.joinToString()}", style = MaterialTheme.typography.bodySmall)
                         }
@@ -169,10 +172,13 @@ private fun HomeScreen() {
             item {
                 Text("Native libraries", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             }
-            items(packageReport.nativeLibraries, key = { it.name }) { native ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(native.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Text(native.detectedAbi, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            items(packageReport.nativeLibraries, key = { it.relativePath }) { native ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(native.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(native.detectedAbi, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(native.relativePath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
