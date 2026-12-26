@@ -8,16 +8,18 @@ The repository therefore contains a separate .NET 10 Android application under `
 
 ## Implemented Steam flow
 
-The .NET Android prototype now contains:
+The .NET Android prototype contains:
 
 1. SteamKit connection management and callback processing.
-2. QR-based authentication using Steam's supported authentication session.
-3. QR rendering in a JavaScript-disabled, file-access-disabled local WebView.
-4. In-memory Steam session use only. The password is never requested. Steam Guard approval happens in Steam Mobile. The refresh token is passed directly to SteamKit for login and is not persisted by the prototype.
-5. A Steam ownership-ticket request for Necesse AppID 1169040.
-6. Public Linux depot metadata lookup using PICS.
-7. A direct Steam CDN download path for Linux depot 1169045.
-8. File hash verification before moving completed files into the install directory.
+2. QR authentication using Steam Mobile.
+3. Optional local username/password authentication through SteamKit's modern credentials flow.
+4. Steam Guard email-code and authenticator-code prompts using an Android `IAuthenticator` implementation.
+5. Local sign-in state only. The password is cleared from the UI after the authentication request, is not persisted, and is never logged. SteamKit encrypts the password using the RSA public key returned by Steam before sending the credentials request directly to Steam.
+6. A Steam ownership-ticket request for Necesse AppID 1169040.
+7. Public Linux depot metadata lookup using PICS.
+8. A direct Steam CDN download path for Linux depot 1169045.
+9. File hash verification before moving completed files into the install directory.
+10. An OpenGL ES 2.0 context probe that reports the device GPU vendor, renderer, and GL version.
 
 The QR implementation follows the maintained SteamKit authentication sample. The downloader uses SteamKit's own SteamContent and CDN client APIs rather than copying DepotDownloader source code.
 
@@ -34,9 +36,9 @@ The current flow is:
 - Discover content servers and request a CDN authorization token.
 - Download and decrypt the depot manifest.
 - Download each chunk through SteamKit's CDN client.
-- Write each file to a temporary path, verify its SHA-1 file hash, then atomically move it into the app-private install directory.
+- Write each file to a temporary path, verify its SHA-1 file hash, then move it into the app-private install directory.
 
-SteamKit validates downloaded chunk lengths and processes/decompresses chunks when the depot key is supplied. The application performs an additional whole-file SHA-1 check before marking each file complete.
+SteamKit processes and validates downloaded chunks when the depot key is supplied. The application performs an additional whole-file SHA-1 check before marking each file complete.
 
 ### Current limitations
 
@@ -47,30 +49,21 @@ SteamKit validates downloaded chunk lengths and processes/decompresses chunks wh
 - CI compilation does not prove Steam login or CDN downloads work on a physical device.
 - The Steam client is not yet consolidated with the Kotlin package inspector.
 
-## Compatibility gate
+## Graphics and runtime research
 
-The Steam client prototype must pass CI and then be exercised on a physical Android device. Test cases include:
+The prototype includes a small Android OpenGL ES 2.0 surface test. It reports the device's GL vendor, renderer, and version. This is a basic device capability check, not an LWJGL compatibility test.
 
-- Steam CM connection and QR challenge refresh.
-- Steam Mobile approval and successful login.
-- Account without Necesse ownership.
-- Owned account and successful ownership-ticket request.
-- Dynamic Linux depot manifest lookup.
-- CDN server authorization, manifest retrieval, chunk downloads, and file hash verification.
-- Cancellation, low-storage handling, and network interruption.
+For the actual Java runtime and platform bridge, [MojoLauncher](https://github.com/MojoLauncher/MojoLauncher) and [Amethyst Android](https://github.com/AngelAuraMC/Amethyst-Android) are the current Pojav-derived references. The original PojavLauncher repository states that it has been discontinued and points users to Amethyst. [LWJGL-Pojav](https://github.com/FCL-Team/LWJGL-Pojav) documents a modified LWJGL 3.3.3 build for Android/iOS. These projects demonstrate the need for a mobile JRE, native GLFW/windowing integration, graphics translation, and audio support. Their source is not being copied wholesale.
 
-## Runtime research
-
-Necesse is a Java game distributed for Windows, macOS, and Linux. Its Linux Steam depot includes a bundled runtime and desktop-oriented native libraries. The actual Android port requires a compatible Java runtime and replacements for the desktop graphics, window, audio, and input APIs.
-
-[PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) and [LWJGL-Pojav](https://github.com/FCL-Team/LWJGL-Pojav) are useful architectural references. Their components are not assumed to be drop-in replacements. The exact LWJGL calls and native dependencies in the Necesse build must be inventoried first.
+Necesse's exact LWJGL API calls and native dependencies still need to be inventoried from the downloaded depot before choosing which compatibility components are necessary.
 
 ## Security requirements
 
 - No backend, credential relay, or cloud account session.
-- Never request or persist the Steam password.
+- Passwords are entered only into the local app, encrypted by SteamKit, and sent directly to Steam.
+- Never persist the account password.
 - Never log Steam Guard codes, refresh tokens, depot keys, or CDN authorization headers.
-- Keep refresh tokens and depot keys in memory only until secure persistence is implemented and explicitly opted into.
+- Refresh tokens and depot keys remain in memory only.
 - Never upload user game files.
 - Do not bypass Steam entitlement checks or restrictions.
 - Do not bundle or redistribute Necesse game files or proprietary assets.
@@ -80,8 +73,11 @@ Necesse is a Java game distributed for Windows, macOS, and Linux. Its Linux Stea
 
 - [SteamKit repository](https://github.com/SteamRE/SteamKit)
 - [SteamKit QR authentication sample](https://github.com/SteamRE/SteamKit/tree/master/Samples/001_AuthenticationWithQrCode)
+- [SteamKit credentials authentication implementation](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/Authentication/SteamAuthentication.cs)
+- [SteamKit authenticator interface](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/Authentication/IAuthenticator.cs)
 - [SteamKit CDN client](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/CDN/Client.cs)
 - [SteamKit SteamContent handler](https://github.com/SteamRE/SteamKit/blob/master/SteamKit2/SteamKit2/Steam/Handlers/SteamContent/SteamContent.cs)
 - [SteamRE DepotDownloader](https://github.com/SteamRE/DepotDownloader) — architectural reference only; no GPL source is copied into this project.
-- [SteamDB Linux depot](https://steamdb.info/depot/1169045/)
-- [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher)
+- [MojoLauncher](https://github.com/MojoLauncher/MojoLauncher)
+- [Amethyst Android](https://github.com/AngelAuraMC/Amethyst-Android)
+- [LWJGL-Pojav](https://github.com/FCL-Team/LWJGL-Pojav)
