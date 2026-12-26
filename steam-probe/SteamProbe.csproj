@@ -4,9 +4,9 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Necesse.SteamProbe</RootNamespace>
     <ApplicationId>dev.necesse.steamprobe</ApplicationId>
-    <ApplicationTitle>Necesse Steam Probe</ApplicationTitle>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationTitle>Necesse Android Steam</ApplicationTitle>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>23.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -14,5 +14,6 @@
 
   <ItemGroup>
     <PackageReference Include="SteamKit2" Version="3.5.0" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 </Project>
