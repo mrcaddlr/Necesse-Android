@@ -54,7 +54,7 @@ object GamePackageInspector {
         var totalFiles = 0
         var totalBytes = 0L
 
-        fun visit(directory: DocumentFile, depth: Int) {
+        fun visit(directory: DocumentFile, depth: Int, relativePath: String) {
             if (depth > MAX_DEPTH) {
                 warnings += "Some deeply nested folders were skipped."
                 return
@@ -73,7 +73,7 @@ object GamePackageInspector {
                 }
 
                 if (child.isDirectory) {
-                    visit(child, depth + 1)
+                    visit(child, depth + 1, if (relativePath.isEmpty()) child.name.orEmpty() else "$relativePath/${child.name.orEmpty()}")
                     continue
                 }
 
@@ -90,13 +90,13 @@ object GamePackageInspector {
                             .onFailure { warnings += "Could not inspect $name: ${it.message ?: "read error"}" }
                     }
                     name.endsWith(".so", ignoreCase = true) -> {
-                        natives += NativeLibraryInfo(name, size, detectAbi(child.uri.toString()))
+                        natives += NativeLibraryInfo(name, size, detectAbi(relativePath))
                     }
                 }
             }
         }
 
-        visit(root, 0)
+        visit(root, 0, "")
 
         if (jars.none { it.name.equals("Necesse.jar", ignoreCase = true) }) {
             warnings += "Necesse.jar was not found at the selected location."
